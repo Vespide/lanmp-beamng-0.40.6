@@ -1,13 +1,25 @@
-# lanmp — LAN multiplayer for BeamNG.drive 0.40.6
+# lanmp: LAN multiplayer mod for BeamNG.drive 0.40.6
 
-Pure Lua mod, 2 to 4 players, direct UDP by IP (designed for Hamachi). It does not use BeamMP.
+[![Latest release](https://img.shields.io/github/v/release/Vespide/lanmp-beamng-0.40.6)](https://github.com/Vespide/lanmp-beamng-0.40.6/releases/latest)
+[![BeamNG.drive 0.40.6](https://img.shields.io/badge/BeamNG.drive-0.40.6-orange)](#requirements)
+[![License: bCDDL 1.1](https://img.shields.io/badge/license-bCDDL%201.1-blue)](LICENSE)
 
-- **Mod version:** 1.0.2
+![lanmp, LAN multiplayer mod for BeamNG.drive 0.40.6: 2 to 4 players, damage and traffic sync](docs/social-preview.png)
+
+**lanmp** is a free, unofficial mod to play **BeamNG.drive in multiplayer with friends** over a **local network (LAN)**
+or a VPN such as **Hamachi**. 2 to 4 players drive on the same map with synchronized cars, crashes, damage and road
+traffic. One player hosts from the game: no dedicated server, no account, no launcher. It does not use BeamMP.
+
+**[Download the latest version](https://github.com/Vespide/lanmp-beamng-0.40.6/releases/latest)** ·
+[Installation](#installation) · [Hosting](#hosting) · [Joining](#joining) · [FAQ](#faq) ·
+[Troubleshooting](#troubleshooting)
+
+- **Mod version:** 1.0.2 (off-game tests pass, feedback on in-game sessions is welcome in the issues)
 - **Game version:** BeamNG.drive **0.40.6** (build 312033). Other versions are untested: the mod relies on game
   internals that may change.
 - **License:** [bCDDL 1.1](LICENSE), see the [legal notices](NOTICE.md)
 
-Unofficial fan-made mod, not affiliated with BeamNG GmbH, BeamMP or Agent Traffic.
+Not affiliated with BeamNG GmbH, BeamMP or Agent Traffic.
 
 ## Features
 
@@ -101,10 +113,35 @@ The game log is `~/.local/share/BeamNG/BeamNG.drive/current/beamng.log`. To foll
 tail -f ~/.local/share/BeamNG/BeamNG.drive/current/beamng.log | grep -E 'lanmp|modScript'
 ```
 
+## FAQ
+
+**How do I play BeamNG.drive with friends on a LAN?** Install lanmp on every PC, load the same map, one player presses
+Shift+L and **Host**, the others enter the host IP and press **Connect**.
+
+**Can I play over the internet?** Yes, through a VPN that creates a virtual LAN. lanmp was designed with Hamachi. Other
+VPNs carrying UDP should work but are untested. Do not open the port directly to the internet.
+
+**Do I need a server or an account?** No, the host's game is the server.
+
+**How many players?** Up to 4, host included.
+
+**Is it compatible with BeamMP?** No, they are separate mods and cannot join each other's sessions.
+
+**Do modded cars work?** Yes, if every player has installed the same car mod.
+
+**Is AI traffic synchronized?** Yes, the positions, configs and parked cars of the host's traffic are. Its damage is not.
+
+**Does it work on Linux and Windows?** lanmp is pure Lua and has no native binary to install.
+
 ## Known limitations
 
 - damage to the road traffic is not synchronized (only the players' cars are);
 - a part broken only on one player's PC (not on the owner's) stays broken there until the next repair.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md). If lanmp is useful to you, a star helps other
+players find it.
 
 ## Building and tests
 
