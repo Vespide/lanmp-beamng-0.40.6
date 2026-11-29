@@ -2,7 +2,7 @@
 
 Working notes: what the logs showed, what was changed and what to check next. User-facing summary: README, Changelog.
 
-## 1.0.3 (not tested in game yet)
+## 1.0.3 (no in-game test log at release time)
 
 Analysis: host and client logs of Nov 29, 16:03-16:30, both PCs on 1.0.2 (3683 shared lines, no config refused).
 

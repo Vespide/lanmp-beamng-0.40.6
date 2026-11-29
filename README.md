@@ -14,7 +14,7 @@ traffic. One player hosts from the game: no dedicated server, no account, no lau
 [Installation](#installation) · [Hosting](#hosting) · [Joining](#joining) · [FAQ](#faq) ·
 [Troubleshooting](#troubleshooting)
 
-- **Mod version:** 1.0.2 (off-game tests pass, feedback on in-game sessions is welcome in the issues)
+- **Mod version:** 1.0.3 (off-game tests pass, feedback on in-game sessions is welcome in the issues)
 - **Game version:** BeamNG.drive **0.40.6** (build 312033). Other versions are untested: the mod relies on game
   internals that may change.
 - **License:** [bCDDL 1.1](LICENSE), see the [legal notices](NOTICE.md)
@@ -50,7 +50,7 @@ To use it, every player must install the original Agent Traffic mod, for its car
 
 ## Installation
 
-1. Download `lanmp_1.0.2_beamng_0.40.6.zip` from the [releases](../../releases).
+1. Download `lanmp_1.0.3_beamng_0.40.6.zip` from the [releases](../../releases).
 2. Put it in the game's `mods/` folder without unzipping it
    (Linux: `~/.local/share/BeamNG/BeamNG.drive/current/mods/`).
 3. **Remove any older `lanmp*.zip`** from that folder, the game would load both.
@@ -169,7 +169,7 @@ mod/                                  content of the zip
 
 Technical details: [CHANGELOG.md](CHANGELOG.md).
 
-- **1.0.3** (in testing, not released yet): collisions come back about 0.5 s after a repair or a spawn instead of 2 s,
+- **1.0.3**: collisions come back about 0.5 s after a repair or a spawn instead of 2 s,
   as soon as the cars do not overlap; fewer jumps of the other players' cars (ping spikes, double repairs, needless
   damage updates). Compatible on the network with 1.0.2.
 - **1.0.2**: security: a car config received from the network is refused unless it is pure data (the game would run it
