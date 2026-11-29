@@ -38,6 +38,14 @@ for _, k in ipairs({'setDynDataFieldbyName', 'delete', 'setClusterPosRelRot', 'a
   ghostCar[k] = function() end
 end
 function ghostCar:getVelocity() return vec3(0, 0, 0) end
+-- box of a car: only its center matters, overlapsOBB_OBB is replaced by a distance below
+local function boxAt(x)
+  return {getCenter = function() return vec3(x, 0, 0) end, getHalfExtents = function() return vec3(1, 2, 1) end,
+    getAxis = function() return vec3(1, 0, 0) end}
+end
+function ghostCar:getSpawnWorldOOBB() return boxAt(0) end
+local otherCarX = 100
+local otherCar = {getId = function() return 70 end, getSpawnWorldOOBB = function() return boxAt(otherCarX) end}
 
 local env = setmetatable({
   vec3 = vec3,
@@ -50,6 +58,7 @@ local env = setmetatable({
   getObjectByID = function(id) return id == 50 and ghostCar or nil end,
   be = {getEnabled = function() return enabled end, getObjectActive = function() return false end},
   core_vehicles = {spawnNewVehicle = function() return ghostCar end, getModel = function() return {model = {}} end},
+  overlapsOBB_OBB = function(a, _, _, _, b) return math.abs(a.x - b.x) < 4 end,
   ui_imgui = nop, ui_apps_minimap_minimap = {getScale = function() return 1 end},
   ui_apps_minimap_utils = {
     dpi = 1, colors = {navBg = 'bg'}, getCurrentStyleColors = function() return nil end,
@@ -136,6 +145,61 @@ core.host()
 recv('HELLO', 'industrial', 'Guest')
 recv('HELLO', 'industrial', 'Buddy')
 assert(core.status():find('j2  Buddy', 1, true), 'client nickname not changed: ' .. core.status())
+
+-- collisions: back quickly, but never while overlapping another car
+env.getPlayerVehicle = function() return otherCar end
+env.getObjectByID = function(id) return id == 50 and ghostCar or id == 70 and otherCar or nil end
+env.be.getObjectActive = function() return true end
+function otherCar:getPosition() return vec3(otherCarX, 0, 0) end
+clock = clock + 10
+state(0)
+clock = clock + 3
+state(0) -- j2's car appears
+local function solidCmd() return table.concat(ghostCar.queued, ' '):find('setGhostEnabled(false)', 1, true) end
+ghostCar.queued = {}
+otherCarX = 1
+clock = clock + 5
+state(0)
+assert(not solidCmd(), 'solid inside another car')
+otherCarX = 100
+state(0)
+assert(solidCmd(), 'not solid once clear of the other car')
+-- one repair = two resets 20 ms apart: the copy is repaired once, and solid again after 0.5 s
+local repairs = 0
+ghostCar.setPosRot = function() repairs = repairs + 1 end
+ghostCar.resetBrokenFlexMesh = function() end
+local function reset(n)
+  recv('STATE', 0, 'etki', 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 1, 0, 0, 0, 1, n, clock % 100000, 0)
+end
+clock = clock + 5
+reset(1)
+clock = clock + 0.02
+reset(2)
+assert(repairs == 1, 'copy repaired ' .. repairs .. ' times for one repair')
+ghostCar.queued = {}
+clock = clock + 0.3
+reset(2)
+assert(not solidCmd(), 'solid before the reset is applied')
+clock = clock + 0.25
+reset(2)
+assert(solidCmd(), 'still not solid 0.57 s after the repair')
+clock = clock + 5
+reset(3)
+assert(repairs == 2, 'a real second repair must be applied')
+-- a ping spike does not move the target: latency = lowest of the last pings (last argument of setTarget)
+local function lat() return tonumber(ghostCar.queued[#ghostCar.queued]:match(',([%d.]+)%)$')) end
+for _, ms in ipairs({40, 40, 600}) do recv('PONG', string.format('%.4f', clock - ms / 1000)) end
+clock = clock + 5
+reset(3)
+assert(math.abs(lat() - 0.02) < 0.002, 'ping spike applied: ' .. tostring(lat()))
+for _ = 1, 5 do recv('PONG', string.format('%.4f', clock - 0.2)) end
+reset(3)
+assert(math.abs(lat() - 0.1) < 0.002, 'lasting ping change ignored: ' .. tostring(lat()))
+core.stop()
+core.host()
+recv('HELLO', 'industrial', 'Buddy')
+env.getPlayerVehicle = function() return nil end
+env.be.getObjectActive = function() return false end
 
 -- j2 changes car: the copy is replaced in place (same object, like BeamMP), never deleted (client crash
 -- on Nov 28 22:12:10 in delete); its ghost settings are redone (new vehicle Lua)

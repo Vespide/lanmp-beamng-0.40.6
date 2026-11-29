@@ -62,7 +62,12 @@ local STATE_INTERVAL = 1 / 100 -- s (in practice capped by the FPS: one send per
 local RESPAWN_RETRY = 5       -- s before retrying a failed spawn
 local TELEPORT_DIST = 5       -- m: beyond this, teleport instead of pushing (spawn, reset, big lag)
 local MAX_SPEED = 280         -- m/s (~1000 km/h): beyond this the received velocity is absurd, replaced by 0
-local COLLISION_DELAY = 2     -- s after the spawn (or a teleport) before enabling collisions
+-- collisions come back as soon as the copy overlaps no other car (clearOfOthers); these delays only let the game apply
+-- the spawn, reset or teleport. A fixed 2 s after each of them added up to 13 s without collisions (logs Nov 29 16:07).
+local SOLID_DELAY = 0.5       -- s after a spawn or a repair
+local SOLID_DELAY_TP = 0.25   -- s after a teleport
+local RTT_SAMPLES = 5         -- pings kept to estimate the latency
+local SAME_REPAIR_DIST = 2    -- m: second reset of the same repair closer than this, copy not repaired again
 local CONFIG_WAIT = 2.5       -- s waiting for a player's config before spawning their car with the default one
 local RESET_GRACE = 0.5       -- s without repositioning after a repair (the reset is not applied yet)
 local SPAWN_RESET_IGNORE = 1  -- s after a spawn during which a change of the reset counter is ignored
@@ -223,11 +228,13 @@ local function trafficNear(pos, wasSolid, players)
 end
 
 -- estimated one-way latency (s) between the sender of id and me: half of the measured RTTs.
+-- Lowest of the last RTT_SAMPLES pings: a spike (one slow packet, a freeze of either game; up to 3 s in the logs of
+-- Nov 29 16:03-16:30) moved the ghost's target by up to 10 m for a second, seen as a jump of the other player's car.
 -- Between two clients the packet goes through the host: my path to the host + theirs (ping from the list).
 local function oneWay(id)
   local half = 0
   for _, p in pairs(peers) do
-    if mode == 'client' or p.id == id then half = half + (p.rtt or 0) / 2 end
+    if mode == 'client' or p.id == id then half = half + (p.rttMin or 0) / 2 end
   end
   local r = mode == 'client' and type(id) == 'number' and id ~= 1 and roster[id]
   if r and r.ms > 0 then half = half + r.ms / 2000 end
@@ -253,6 +260,34 @@ local function localModel(model)
   end
   log('W', logTag, 'SPAWN: you have no model "' .. model .. '", even ignoring case')
   return model
+end
+
+-- true if this copy overlaps no other car it would collide with: becoming solid inside another car would blow both up.
+-- Boxes like core/cameraModes/crash.lua:14, 10 % smaller so that two cars merely touching do not count.
+-- Only my car, the other copies and the host's traffic: a prop (ramp, bridge) would keep a car on it a ghost forever.
+local function boxAxes(box)
+  local e = box:getHalfExtents()
+  return box:getAxis(0) * (e.x * 0.9), box:getAxis(1) * (e.y * 0.9), box:getAxis(2) * (e.z * 0.9)
+end
+
+local function clearOfOthers(veh)
+  local box = veh:getSpawnWorldOOBB()
+  if not box then return true end -- nil for an invalid box (spawn.lua:145)
+  local ids, me = {}, getPlayerVehicle(0)
+  if me then ids[#ids + 1] = me:getId() end
+  for _, r in pairs(remotes) do if r.vid and r.solid then ids[#ids + 1] = r.vid end end -- a ghost checks before becoming solid
+  if mode == 'host' then
+    for _, vid in ipairs(gameplay_traffic and gameplay_traffic.getTrafficList() or {}) do ids[#ids + 1] = vid end
+    for _, vid in ipairs(gameplay_parking and gameplay_parking.getParkedCarsList() or {}) do ids[#ids + 1] = vid end
+  end
+  local c = box:getCenter()
+  local x, y, z = boxAxes(box)
+  for _, vid in ipairs(ids) do
+    local other = vid ~= veh:getId() and not hostGhost[vid] and be:getObjectActive(vid) and getObjectByID(vid)
+    local b = other and other:getSpawnWorldOOBB()
+    if b and overlapsOBB_OBB(c, x, y, z, b:getCenter(), boxAxes(b)) then return false end
+  end
+  return true
 end
 
 -- settings of a copy, to be redone for every new vehicle Lua (spawn, in-place replacement)
@@ -321,7 +356,7 @@ local function applyState(id, model, pos, rot, vel, dir, up, resets, ts, steer)
     end
     -- the vehicle Lua is new (spawn or replacement): onVehicleSpawned redoes this too, in case it comes later
     setupGhost(veh, id)
-    remotes[id] = {vid = veh:getId(), model = model, seenAt = now(), solidAfter = now() + COLLISION_DELAY, solid = false,
+    remotes[id] = {vid = veh:getId(), model = model, seenAt = now(), solidAfter = now() + SOLID_DELAY, ghostAt = now(), solid = false,
       cfgVer = c and c.model == model and c.ver or nil, resets = resets, spawnedAt = now()}
     log('I', logTag, (replaceVeh and 'SPAWN: car of player j' .. id .. ' replaced in place with "' .. model .. '"'
       or 'SPAWN: car "' .. model .. '" of player j' .. id) .. ' (vid ' .. veh:getId() .. ')'
@@ -338,6 +373,11 @@ local function applyState(id, model, pos, rot, vel, dir, up, resets, ts, steer)
   -- a new car on the sender also counts one or two resets (onVehicleSpawned + onVehicleResetted):
   -- the copy we just spawned is already new, no need to repair it (logs Nov 27 02:09:56, 02:09:57)
   if resets ~= r.resets and now() - (r.spawnedAt or 0) < SPAWN_RESET_IGNORE then r.resets = resets end
+  -- the game often resets twice for one repair (31 times in the logs of Nov 29 16:03-16:30): the second one made the
+  -- copy jump and delayed its collisions again
+  if resets ~= r.resets and now() - (r.resetAt or 0) < RESET_GRACE and (veh:getPosition() - pos):length() < SAME_REPAIR_DIST then
+    r.resets = resets
+  end
   if resets ~= r.resets then
     r.resets = resets
     -- NOT requestReset: it puts the car back at its spawn point (logs Nov 27 01:44:37: "35 m, ghost 4937 km/h"),
@@ -352,9 +392,9 @@ local function applyState(id, model, pos, rot, vel, dir, up, resets, ts, steer)
     -- the reset takes a few frames to apply: getPosition/getVelocity stay wrong for a while.
     -- Waiting a single frame was not enough (logs Nov 27 02:07: each RESET followed by a 5-7 m TELEPORT,
     -- "ghost 352-664 km/h"): no repositioning during RESET_GRACE
-    r.tpFrame, r.graceUntil = frame, now() + RESET_GRACE
-    if r.solid then veh:queueLuaCommand('obj:setGhostEnabled(true)') end
-    r.solid, r.solidAfter = false, now() + COLLISION_DELAY
+    r.tpFrame, r.graceUntil, r.resetAt = frame, now() + RESET_GRACE, now()
+    if r.solid then veh:queueLuaCommand('obj:setGhostEnabled(true)') r.ghostAt = now() end
+    r.solid, r.solidAfter = false, now() + SOLID_DELAY
     log('I', logTag, string.format('RESET: car of player j%s repaired (no. %s), copy moved %.1f m',
       tostring(id), tostring(resets), gap))
   end
@@ -387,7 +427,7 @@ local function applyState(id, model, pos, rot, vel, dir, up, resets, ts, steer)
     local why = string.format('%.1f m (%.1f m in height), target %d km/h, ghost %d km/h, previous packet %d ms ago, my frame %d ms',
       gap, off.z, kmh(vel:length()), kmh(veh:getVelocity():length()),
       math.floor((r.seenAt - (prevSeen or r.seenAt)) * 1000), math.floor(frameDt * 1000))
-    r.tpFrame = frame
+    r.tpFrame, r.graceUntil = frame, now() + SOLID_DELAY_TP -- no second teleport before this one is applied
     -- NOT setPosRot: it is the teleport WITH reset (safeTeleport, spawn.lua:674-676, resetVehicle) which
     -- repairs the whole car. Each repositioning wiped the ghost's damage (hotfix Nov 27: "the host's car
     -- repairs itself completely"). Reset-free teleport like dropPlayerAtCameraNoReset (server/commands.lua:132-135):
@@ -403,15 +443,19 @@ local function applyState(id, model, pos, rot, vel, dir, up, resets, ts, steer)
     -- 0.27 diagnostics (remote.lua, TP+n): players only, traffic would fill the log
     if not isTraffic then veh:queueLuaCommand('if lanmp_remote and lanmp_remote.onTeleport then lanmp_remote.onTeleport() end') end
     -- back to ghost for a moment: the car may land inside someone
-    if r.solid then veh:queueLuaCommand('obj:setGhostEnabled(true)') end
-    r.solid, r.solidAfter = false, now() + COLLISION_DELAY
+    if r.solid then veh:queueLuaCommand('obj:setGhostEnabled(true)') r.ghostAt = now() end
+    r.solid, r.solidAfter = false, now() + SOLID_DELAY_TP
   end
 
   local wantSolid = collisions and now() >= r.solidAfter and (not isTraffic or trafficNear(pos, r.solid, playerPositions(false)))
+  if wantSolid and not r.solid then wantSolid = clearOfOthers(veh) end
   if wantSolid ~= r.solid then
     veh:queueLuaCommand('obj:setGhostEnabled(' .. tostring(not wantSolid) .. ')')
     r.solid = wantSolid
-    if not isTraffic then log('I', logTag, 'COLLISION: car of player j' .. id .. (wantSolid and ' solid' or ' ghost')) end
+    if not isTraffic then
+      log('I', logTag, 'COLLISION: car of player j' .. id
+        .. (wantSolid and string.format(' solid after %.1f s', now() - (r.ghostAt or now())) or ' ghost'))
+    end
   end
   -- extension reloaded if the vehicle Lua was reset (Ctrl+R) in the meantime
   veh:queueLuaCommand(string.format('if not lanmp_remote then extensions.load("lanmp_remote") end lanmp_remote.setTarget(%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.5f,%.5f,%.5f,%.5f,%.5f,%.5f,%.3f,%.3f)',
@@ -717,7 +761,7 @@ end
 local function hostRoster()
   local r = {[1] = {name = myName, ms = 0}}
   for _, p in pairs(peers) do
-    r[p.id] = {name = p.name, ms = p.rtt and math.floor(p.rtt * 1000) or -1}
+    r[p.id] = {name = p.name, ms = p.rttMin and math.floor(p.rttMin * 1000) or -1}
   end
   return r
 end
@@ -896,7 +940,14 @@ local function handlePacket(data, ip, port)
     send(p, 'PONG', f[4] or '')
   elseif msgType == 'PONG' then
     local sent = tonumber(f[4])
-    if sent then p.rtt = t - sent p.rttMax = math.max(p.rttMax or 0, p.rtt) end
+    if sent then
+      p.rtt = t - sent
+      p.rttMax = math.max(p.rttMax or 0, p.rtt)
+      p.rtts = p.rtts or {}
+      table.insert(p.rtts, 1, p.rtt)
+      p.rtts[RTT_SAMPLES + 1] = nil
+      p.rttMin = math.min(unpack(p.rtts))
+    end
   elseif msgType == 'STATE' then
     local model, pos, rot, vel, dir, up, resets, ts, steer = decodeState(f)
     if not model then

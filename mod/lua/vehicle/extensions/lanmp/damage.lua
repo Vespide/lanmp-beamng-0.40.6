@@ -11,10 +11,12 @@
 local M = {}
 
 local MIN_DIFF = 0.002 -- m: below this, beam considered intact
+local SEND_DIFF = 0.005 -- m: beam moved less than this since the last send, not worth sending (4 KB every 0.5 s and a jolt of the copy)
 local MAX_LEN = 59000  -- bytes: under lanmp_core's MAX_CONFIG_LEN (sent in chunks)
 
 local orig, origBroken -- new car: rest length of the tracked beams, beams broken from the start
 local lastBlob
+local sentLen, sentBroken -- last damage sent: cid -> length of the deformed beams, text of the broken ones
 
 -- normal beam (type 0 or missing) without progressive precompression: the others (hydros, bounded suspension,
 -- tires) change length while driving, and precompression varies it right after the spawn (beamstate.lua:749)
@@ -23,7 +25,7 @@ local function tracked(b)
 end
 
 local function init()
-  orig, origBroken, lastBlob = {}, {}, nil
+  orig, origBroken, lastBlob, sentLen, sentBroken = {}, {}, nil, {}, nil
   for _, b in pairs(v.data.beams) do
     if tracked(b) then orig[b.cid] = obj:getBeamRestLength(b.cid) end
     if obj:beamIsBroken(b.cid) then origBroken[b.cid] = true end
@@ -33,7 +35,7 @@ end
 -- called by the GE every DAMAGE_POLL; force: send again even without change (new car, GE reloaded)
 local function report(force)
   if not orig then init() end
-  local def, broken, size = {}, {}, 0
+  local def, broken, size, lens, moved = {}, {}, 0, {}, false
   for _, b in pairs(v.data.beams) do
     local cid = b.cid
     if size >= MAX_LEN then break end -- shortcut: beyond this, the rest of the damage is not sent; split it if a car ever gets there
@@ -44,12 +46,16 @@ local function report(force)
       if math.abs(len - orig[cid]) > MIN_DIFF then
         local s = string.format('%d:%.3f', cid, len)
         def[#def + 1], size = s, size + #s + 1
+        lens[cid] = len
       end
+      if math.abs(len - (sentLen[cid] or orig[cid])) > SEND_DIFF then moved = true end
     end
   end
   local blob = tableSizeC(v.data.beams) .. '|' .. table.concat(def, ',') .. '|' .. table.concat(broken, ',')
-  if blob == lastBlob and not force then return end
-  lastBlob = blob
+  local brokenText = table.concat(broken, ',')
+  local back = next(sentLen) ~= nil and next(lens) == nil -- fully repaired: always said, even for tiny dents
+  if not force and (blob == lastBlob or not (moved or back or brokenText ~= sentBroken)) then return end
+  lastBlob, sentLen, sentBroken = blob, lens, brokenText
   -- extensions.lanmp_core: same access as the T key (input_actions_lanmp.json)
   obj:queueGameEngineLua(string.format('local e = extensions.lanmp_core if e then e.damageReport(%d, %q) end', obj:getId(), blob))
 end

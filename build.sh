@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-VERSION=1.0.2
+VERSION=1.0.3
 GAME_VERSION=0.40.6 # BeamNG.drive version the mod is made for
 ZIP="lanmp_${VERSION}_beamng_${GAME_VERSION}.zip"
 MODS_DIR="${MODS_DIR:-$HOME/.local/share/BeamNG/BeamNG.drive/current/mods}"

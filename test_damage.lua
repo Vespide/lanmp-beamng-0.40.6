@@ -98,6 +98,15 @@ ghost.sent = nil
 rem.applyDamage('7|1:0.500|2')
 assert(ghost.sent == nil, 'reported twice')
 
+-- beams creeping by a few mm: nothing sent until it adds up to SEND_DIFF
+me.sent = nil
+me.len[1] = 0.953
+dmg.report(false)
+assert(me.sent == nil, 'sent for 3 mm')
+me.len[1] = 0.956
+dmg.report(false)
+assert(blobOf(me) == '6|1:0.956|5', 'slow creep never sent: ' .. tostring(blobOf(me)))
+
 -- repair on my side: empty text, sent again
 me.len[1], me.broken[5] = 1.1, nil
 dmg.report(false)

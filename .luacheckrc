@@ -15,7 +15,7 @@ read_globals = {
 -- game Lua (GE)
 files["mod/lua/ge"] = {
   read_globals = {
-    "be", "Engine", "FS", "getPlayerVehicle", "getObjectByID", "getCurrentLevelIdentifier",
+    "be", "Engine", "FS", "getPlayerVehicle", "getObjectByID", "overlapsOBB_OBB", "getCurrentLevelIdentifier",
     "ui_message", "ui_imgui", "createVehiclePaint", "setExtensionUnloadMode", "guihooks",
     "core_vehicles", "core_vehicleBridge", "core_camera", "gameplay_traffic", "gameplay_parking", "color",
     "ui_apps_minimap_utils", "ui_apps_minimap_minimap", "_tr",

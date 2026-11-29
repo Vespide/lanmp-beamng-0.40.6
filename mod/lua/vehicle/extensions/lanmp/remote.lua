@@ -23,6 +23,7 @@ local CLOCK_GAIN = 0.03      -- share of the clock offset corrected at each pack
 local CLOCK_SNAP = 0.5       -- s: beyond this, reset the clock and forget the states (pause, slow motion, reconnection)
 local CLOCK_JUMP = 0.15      -- s: beyond this, reset the clock at once but keep the states (game stutter)
 local MAX_SNAPS = 64
+local LEAD_STEP = 0.0005     -- s per packet: the lead changes by 0.05 s per second at most (no jump when the ping changes)
 local ACC_TAU = 0.05         -- s: smoothing of the received acceleration (differentiating 100 velocities/s amplifies noise)
 local DIST_TAU = 0.3         -- s: smoothing of the estimate of the car's own forces
 local DIST_MAX = 15          -- m/s²: cap of this estimate
@@ -84,7 +85,8 @@ local lead = DELAY           -- s: lead to make up = DELAY + network travel (pro
 
 -- lat: one-way latency estimated by the GE (s), missing from an older version
 local function setTarget(ts, px, py, pz, vx, vy, vz, dx, dy, dz, ux, uy, uz, steer, lat)
-  lead = DELAY + (lat or 0)
+  local wanted = DELAY + (lat or 0)
+  lead = renderT and lead + math.max(-LEAD_STEP, math.min(LEAD_STEP, wanted - lead)) or wanted
   local s = {t = ts, pos = vec3(px, py, pz), vel = vec3(vx, vy, vz), dir = vec3(dx, dy, dz), up = vec3(ux, uy, uz),
     angVel = vec3(0, 0, 0), acc = vec3(0, 0, 0), steer = steer or 0}
   local last = snaps[#snaps]

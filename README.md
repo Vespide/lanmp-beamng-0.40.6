@@ -167,6 +167,11 @@ mod/                                  content of the zip
 
 ## Changelog
 
+Technical details: [CHANGELOG.md](CHANGELOG.md).
+
+- **1.0.3** (in testing, not released yet): collisions come back about 0.5 s after a repair or a spawn instead of 2 s,
+  as soon as the cars do not overlap; fewer jumps of the other players' cars (ping spikes, double repairs, needless
+  damage updates). Compatible on the network with 1.0.2.
 - **1.0.2**: security: a car config received from the network is refused unless it is pure data (the game would run it
   as Lua code, so any peer could execute code on the other PCs; all earlier versions are affected, do not use them);
   markup removed from received nicknames and map names; control characters removed from the shared log. First public version.
