@@ -1,0 +1,18 @@
+{
+  "$schema": "https://raw.githubusercontent.com/LuaLS/vscode-lua/master/setting/schema.json",
+  "runtime.version": "LuaJIT",
+  "workspace.library": [
+    "../BeamNG.drive/lua/common",
+    "../BeamNG.drive/lua/ge/ge_utils.lua",
+    "../BeamNG.drive/lua/vehicle/main.lua"
+  ],
+  "workspace.ignoreDir": ["*.zip"],
+  "workspace.checkThirdParty": false,
+  "diagnostics.libraryFiles": "Disable",
+  "diagnostics.globals": [
+    "be", "Engine", "FS", "obj", "v", "input", "electrics", "controller", "thrusters", "guihooks", "recovery",
+    "ui_imgui", "core_vehicles", "core_vehicleBridge", "core_camera", "gameplay_traffic", "gameplay_parking",
+    "lanmp_core", "lanmp_remote", "lanmp_damage", "settings", "setExtensionUnloadMode",
+    "ui_apps_minimap_utils", "ui_apps_minimap_minimap", "_tr"
+  ]
+}

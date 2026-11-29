@@ -1,0 +1,6 @@
+{
+  "bindings":[
+    {"control":"t", "action":"toggleLanmpAgentTraffic"},
+    {"control":"shift l", "action":"toggleLanmpConnect"}
+  ]
+}

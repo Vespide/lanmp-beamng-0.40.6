@@ -1,0 +1,4 @@
+{
+    "toggleLanmpAgentTraffic" :{"cat":"debug", "order": 129, "ctx": "tlua", "onDown" :"extensions.lanmp_agentTraffic.toggle()", "actionMap": "Global", "title": "lanmp.input.toggle.title", "desc": "lanmp.input.toggle.desc" },
+    "toggleLanmpConnect" :{"cat":"debug", "order": 130, "ctx": "tlua", "onDown" :"if lanmp_core then lanmp_core.toggleConnectUi() end", "actionMap": "Global", "title": "lanmp.input.connect.title", "desc": "lanmp.input.connect.desc" }
+}
