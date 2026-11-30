@@ -14,7 +14,7 @@ traffic. One player hosts from the game: no dedicated server, no account, no lau
 [Installation](#installation) · [Hosting](#hosting) · [Joining](#joining) · [FAQ](#faq) ·
 [Troubleshooting](#troubleshooting)
 
-- **Mod version:** 1.0.4 in this repository, not released yet; latest release: 1.0.3 (off-game tests pass, feedback on in-game sessions is welcome in the issues)
+- **Mod version:** 1.0.4 (off-game tests pass, feedback on in-game sessions is welcome in the issues)
 - **Game version:** BeamNG.drive **0.40.6** (build 312033). Other versions are untested: the mod relies on game
   internals that may change.
 - **License:** [bCDDL 1.1](LICENSE), see the [legal notices](NOTICE.md)
@@ -52,7 +52,7 @@ To use it, every player must install the original Agent Traffic mod, for its car
 
 ## Installation
 
-1. Download `lanmp_1.0.3_beamng_0.40.6.zip` from the [releases](../../releases).
+1. Download `lanmp_1.0.4_beamng_0.40.6.zip` from the [releases](../../releases).
 2. Put it in the game's `mods/` folder without unzipping it
    (Linux: `~/.local/share/BeamNG/BeamNG.drive/current/mods/`).
 3. **Remove any older `lanmp*.zip`** from that folder, the game would load both.
@@ -171,7 +171,7 @@ mod/                                  content of the zip
 
 Technical details: [CHANGELOG.md](CHANGELOG.md).
 
-- **1.0.4** (not released yet, build it with `./build.sh`): player list in the Shift+L window, with a button to teleport to each player. Not tested in game yet.
+- **1.0.4**: player list in the Shift+L window, with a button to teleport to each player.
   Compatible on the network with 1.0.3, but the button needs 1.0.4 on both sides (and on the host).
 - **1.0.3**: collisions come back about 0.5 s after a repair or a spawn instead of 2 s,
   as soon as the cars do not overlap; fewer jumps of the other players' cars (ping spikes, double repairs, needless

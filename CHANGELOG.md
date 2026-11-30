@@ -2,7 +2,7 @@
 
 Working notes: what the logs showed, what was changed and what to check next. User-facing summary: README, Changelog.
 
-## 1.0.4 (off-game tests only)
+## 1.0.4 (no in-game test log at release time)
 
 ### Player list and teleport (Shift+L window)
 - **Added:** list of the players (ping, speed, distance) with a Teleport button (`teleportTo`, `spawn.safeTeleport` without
