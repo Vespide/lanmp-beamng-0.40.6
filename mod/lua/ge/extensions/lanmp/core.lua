@@ -10,8 +10,8 @@
 --   HELLO|map|name         client -> host, sent again every second until WELCOME
 --   WELCOME|id|map         host -> client, player id 2..4 (the host is 1)
 --   FULL                   host -> client, game full
---   PING|t   PONG|t        both ways, t sent back unchanged to measure the RTT
---   PLAYERS|id:ms:name;id:ms:name...   host -> clients every second (ms = ping seen by the host, -1 unknown)
+--   PING|t|map   PONG|t    both ways, t sent back unchanged to measure the RTT; map = current map of the sender
+--   PLAYERS|id:ms:name;id:ms:name...|id=map;id=map...   host -> clients every second (ms = ping seen by the host, -1 unknown)
 --   RESYNC                 host -> unknown client (host reloaded): send a HELLO again
 --   STATE|id|model|px|py|pz|rx|ry|rz|rw|vx|vy|vz|dx|dy|dz|ux|uy|uz|repairs|clock|steering   100 times/s: my car
 --                          (position, rotation, velocity, forward and up vectors, repair counter, steering -1..1).
@@ -61,6 +61,9 @@ local RECONNECT_TIMEOUT = 60 -- s of retries after a connection loss (map loadin
 local STATE_INTERVAL = 1 / 100 -- s (in practice capped by the FPS: one send per frame at most)
 local RESPAWN_RETRY = 5       -- s before retrying a failed spawn
 local TELEPORT_DIST = 5       -- m: beyond this, teleport instead of pushing (spawn, reset, big lag)
+local PLAYER_TP_FRESH = 3     -- s: no teleport to a player whose last position is older
+local PLAYER_TP_BEHIND = 7    -- m behind the other car, so as not to land in its way
+local PLAYER_TP_COOLDOWN = 1  -- s between two teleports (double click)
 local MAX_SPEED = 280         -- m/s (~1000 km/h): beyond this the received velocity is absurd, replaced by 0
 -- collisions come back as soon as the copy overlaps no other car (clearOfOthers); these delays only let the game apply
 -- the spawn, reset or teleport. A fixed 2 s after each of them added up to 13 s without collisions (logs Nov 29 16:07).
@@ -655,6 +658,11 @@ local function cleanName(name)
   return name ~= '' and name or 'Player'
 end
 
+-- received text, shown by the game UI
+local function cleanMap(m)
+  return (tostring(m or ''):gsub('[^%w_%-%. ]', ''):sub(1, 64))
+end
+
 send = function(peer, msgType, ...)
   sendSeq = sendSeq + 1
   udp:sendto(table.concat({PROTO, sendSeq, msgType, ...}, '|'), peer.ip, peer.port)
@@ -759,9 +767,9 @@ local function setRoster(newRoster)
 end
 
 local function hostRoster()
-  local r = {[1] = {name = myName, ms = 0}}
+  local r = {[1] = {name = myName, ms = 0, map = cleanMap(currentMap())}}
   for _, p in pairs(peers) do
-    r[p.id] = {name = p.name, ms = p.rttMin and math.floor(p.rttMin * 1000) or -1}
+    r[p.id] = {name = p.name, ms = p.rttMin and math.floor(p.rttMin * 1000) or -1, map = p.map}
   end
   return r
 end
@@ -772,12 +780,23 @@ local function encodeRoster(r)
   return table.concat(parts, ';')
 end
 
-local function decodeRoster(s)
+local function encodeMaps(r)
+  local parts = {}
+  for id, e in pairs(r) do if e.map then parts[#parts + 1] = id .. '=' .. e.map end end
+  return table.concat(parts, ';')
+end
+
+local function decodeRoster(s, maps)
   local r = {}
   for _, entry in ipairs(split(s or '', ';')) do
     local id, ms, name = entry:match('^(%d+):(%-?%d+):(.*)$')
     id = tonumber(id)
     if id and id >= 1 and id <= MAX_PLAYERS then r[id] = {name = cleanName(name), ms = tonumber(ms)} end
+  end
+  for _, entry in ipairs(split(maps or '', ';')) do -- missing with a host older than 1.0.4
+    local id, map = entry:match('^(%d+)=(.*)$')
+    id = tonumber(id)
+    if id and r[id] then r[id].map = cleanMap(map) end
   end
   return r
 end
@@ -832,7 +851,7 @@ end
 -- name: player nickname, nil = the host
 local function checkMap(otherMap, name)
   if otherMap ~= currentMap() then
-    otherMap = tostring(otherMap):gsub('[^%w_%-%. ]', ''):sub(1, 64) -- received text, shown by the game UI
+    otherMap = cleanMap(otherMap)
     local en = 'Different map: %s is on "%s", you are on "%s"'
     log('W', logTag, 'MAP: ' .. EN('map.diff', en, name or 'the host', tostring(otherMap), currentMap()))
     ui_message('LAN MP: ' .. T('map.diff', en, name or T('map.host', 'the host'), tostring(otherMap), currentMap()),
@@ -897,9 +916,10 @@ local function handlePacket(data, ip, port)
         p.name = cleanName(f[5])
         setRoster(hostRoster())
       end
+      p.map = cleanMap(f[4])
       p.lastSeq, p.lastSeen = seq, t -- HELLO resets the sequence
       send(p, 'WELCOME', p.id, currentMap()) -- also sent again if the previous WELCOME got lost
-      send(p, 'PLAYERS', encodeRoster(roster)) -- the list right away, without waiting for the next second
+      send(p, 'PLAYERS', encodeRoster(roster), encodeMaps(roster)) -- the list right away, without waiting for the next second
       return
     end
     if not p then
@@ -938,6 +958,7 @@ local function handlePacket(data, ip, port)
 
   if msgType == 'PING' then
     send(p, 'PONG', f[4] or '')
+    if f[5] then p.map = cleanMap(f[5]) end -- follows map changes; missing before 1.0.4
   elseif msgType == 'PONG' then
     local sent = tonumber(f[4])
     if sent then
@@ -1012,7 +1033,7 @@ local function handlePacket(data, ip, port)
     local vid = tonumber(f[4])
     if vid then addConfigChunk('t' .. vid, tonumber(f[5]), tonumber(f[6]), tonumber(f[7]), table.concat(f, '|', 8)) end
   elseif msgType == 'PLAYERS' and mode == 'client' then
-    setRoster(decodeRoster(f[4]))
+    setRoster(decodeRoster(f[4], f[5]))
   elseif msgType == 'LOG' and mode == 'host' then
     -- LOG|who|level|message (the message can contain '|')
     writeSession(cleanName(f[4]), tostring(f[5]):sub(1, 1), (table.concat(f, '|', 6):gsub('%c', ' ')))
@@ -1077,20 +1098,22 @@ local function stop()
 end
 
 -- tr: T for the screen, EN for the log (mp_status)
+local function rosterLine(id, tr)
+  local r = roster[id]
+  local info = id == 1 and tr('roster.host', 'host') or (r.ms >= 0 and r.ms .. ' ms' or '? ms')
+  -- speed: mine live, the others' from their last STATE
+  local me, rem = id == myId and getPlayerVehicle(0), remotes[id]
+  local speed = me and me:getVelocity():length() * 3.6 or rem and rem.kmh
+  if speed then info = info .. string.format('  %d km/h', math.floor(speed + 0.5)) end
+  -- default nickname (travels in English; "Jugador" = saved by or received from lanmp <= 1.0): shown in each player's language
+  local name = (r.name == 'Player' or r.name == 'Jugador') and tr('roster.defaultName', 'Player') or r.name
+  return 'j' .. id .. '  ' .. name .. '  ' .. info .. (id == myId and '  ' .. tr('roster.you', '(you)') or '')
+end
+
 local function rosterLines(tr)
   local lines = {}
   for id = 1, MAX_PLAYERS do
-    local r = roster[id]
-    if r then
-      local info = id == 1 and tr('roster.host', 'host') or (r.ms >= 0 and r.ms .. ' ms' or '? ms')
-      -- speed: mine live, the others' from their last STATE
-      local me, rem = id == myId and getPlayerVehicle(0), remotes[id]
-      local kmh = me and me:getVelocity():length() * 3.6 or rem and rem.kmh
-      if kmh then info = info .. string.format('  %d km/h', math.floor(kmh + 0.5)) end
-      -- default nickname (travels in English; "Jugador" = saved by or received from lanmp <= 1.0): shown in each player's language
-      local name = (r.name == 'Player' or r.name == 'Jugador') and tr('roster.defaultName', 'Player') or r.name
-      lines[#lines + 1] = 'j' .. id .. '  ' .. name .. '  ' .. info .. (id == myId and '  ' .. tr('roster.you', '(you)') or '')
-    end
+    if roster[id] then lines[#lines + 1] = rosterLine(id, tr) end
   end
   return lines
 end
@@ -1163,6 +1186,64 @@ local function toggleConnectUi()
   if connectUi.show[0] then connectUi.name = im.ArrayChar(NAME_LEN, myName) end -- current nickname (mp_name included)
 end
 
+-- Teleport to a player ------------------------------------------------------
+
+-- distance to player id, or nil + the reason why I cannot be teleported to them (text key, English text)
+local function teleportTarget(id)
+  local r, m, me = roster[id], marks[id], getPlayerVehicle(0)
+  if not r or not me then return nil, 'tp.noCar', 'no car' end
+  if isRemoteVid(me:getId()) then return nil, 'tp.ghost', 'you are in another player\'s car' end
+  -- without this, we would go to coordinates of another map. Map unknown (lanmp < 1.0.4): no teleport either
+  if not r.map or r.map ~= cleanMap(currentMap()) then return nil, 'tp.map', 'other map' end
+  if not m or now() - m.t > PLAYER_TP_FRESH then return nil, 'tp.noCar', 'no car' end
+  return (me:getPosition() - m.pos):length()
+end
+
+local nextTpAt = 0
+local function teleportTo(id)
+  id = tonumber(id)
+  if not udp or not id or id == myId or now() < nextTpAt then return false end
+  local dist, key, en = teleportTarget(id)
+  if not dist then
+    log('W', logTag, 'PLAYERTP: j' .. id .. ' refused: ' .. EN(key, en))
+    return false
+  end
+  nextTpAt = now() + PLAYER_TP_COOLDOWN
+  local m, veh = marks[id], getPlayerVehicle(0)
+  -- behind the car along its own direction (slopes); flat if it stands on its nose
+  local dir = vec3(m.dir.x, m.dir.y, math.abs(m.dir.z) < 0.5 and m.dir.z or 0)
+  dir = dir:length() > 0.1 and dir:normalized() or vec3(0, 1, 0)
+  -- game function (ge/spawn.lua): looks for a free place on the ground, visible from the other car (not behind a wall).
+  -- removeTraffic = false: the host's traffic stays where it is, we land next to it.
+  -- resetVehicle = false: no repair, so the damage stays and no reset is sent to the others
+  spawn.safeTeleport(veh, m.pos - dir * PLAYER_TP_BEHIND, quatFromDir(dir), nil, m.pos + vec3(0, 0, 1), false, nil, false)
+  log('I', logTag, string.format('PLAYERTP: teleported to j%d, %.0f m away', id, dist))
+  return true
+end
+
+-- player list of the connection window, one Teleport button per other player
+local function drawPlayers()
+  im.Separator()
+  im.TextUnformatted(T('tp.players', 'Players'))
+  if not im.BeginTable('##lanmpPlayerTable', 2) then return end
+  for id = 1, MAX_PLAYERS do
+    if roster[id] then
+      im.TableNextColumn()
+      im.TextUnformatted(rosterLine(id, T))
+      im.TableNextColumn()
+      if id ~= myId then
+        local dist, key, en = teleportTarget(id)
+        im.BeginDisabled(dist == nil)
+        if im.Button(T('tp.button', 'Teleport') .. '###lanmpTp' .. id) then teleportTo(id) end
+        im.EndDisabled()
+        im.SameLine()
+        im.TextUnformatted(dist and string.format('%d m', math.floor(dist + 0.5)) or T(key, en))
+      end
+    end
+  end
+  im.EndTable()
+end
+
 local function drawConnectUi()
   if not (connectUi.show and connectUi.show[0]) then return end
   if im.Begin(T('ui.title', 'LAN MP: connection') .. '###lanmpConnect', connectUi.show, im.WindowFlags_AlwaysAutoResize) then
@@ -1201,6 +1282,7 @@ local function drawConnectUi()
       or T('ui.connectedTo', 'connected to %s', hostIp)
     im.TextUnformatted(state)
     if ip ~= '' and not ipOk and not mode then im.TextUnformatted(T('ui.badIp', 'Invalid IP (e.g. 25.1.2.3)')) end
+    if myId and next(roster) then drawPlayers() end
   end
   im.End()
 end
@@ -1274,6 +1356,17 @@ end
 
 -- Loop ---------------------------------------------------------------------
 
+-- out of onUpdate, which is at the limit of 60 upvalues of LuaJIT
+local function sendPings(t)
+  nextPingAt = t + PING_INTERVAL
+  if mode == 'host' then
+    roster = hostRoster() -- updates the pings, the player list does not change here
+    local enc, maps = encodeRoster(roster), encodeMaps(roster)
+    for _, p in pairs(peers) do send(p, 'PLAYERS', enc, maps) end
+  end
+  for _, p in pairs(peers) do send(p, 'PING', string.format('%.4f', t), cleanMap(currentMap())) end
+end
+
 local function onUpdate()
   drawConnectUi() -- also when offline: that is where you connect
   if not udp then lastFrameAt = nil return end
@@ -1320,15 +1413,7 @@ local function onUpdate()
     end
   end
 
-  if t >= nextPingAt then
-    nextPingAt = t + PING_INTERVAL
-    if mode == 'host' then
-      roster = hostRoster() -- updates the pings, the player list does not change here
-      local enc = encodeRoster(roster)
-      for _, p in pairs(peers) do send(p, 'PLAYERS', enc) end
-    end
-    for _, p in pairs(peers) do send(p, 'PING', string.format('%.4f', t)) end
-  end
+  if t >= nextPingAt then sendPings(t) end
   -- each PC logs what it measures: host and client must see the same round trip, otherwise one of them is freezing
   if t >= nextPingLogAt then
     nextPingLogAt = t + PING_LOG
@@ -1534,6 +1619,7 @@ M.onDrawOnMinimap = onDrawOnMinimap
 M.setName = setName
 M.toggleConnectUi = toggleConnectUi -- Shift+L key
 M.setCollisions = setCollisions
+M.teleportTo = teleportTo
 M.onUpdate = onUpdate
 M.safeConfig = safeConfig -- for test_minimap.lua
 M.handlePacket = handlePacket -- for test_minimap.lua (packets without a network)

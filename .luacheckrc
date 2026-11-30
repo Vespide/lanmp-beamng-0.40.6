@@ -19,7 +19,7 @@ files["mod/lua/ge"] = {
     "ui_message", "ui_imgui", "createVehiclePaint", "setExtensionUnloadMode", "guihooks",
     "core_vehicles", "core_vehicleBridge", "core_camera", "gameplay_traffic", "gameplay_parking", "color",
     "ui_apps_minimap_utils", "ui_apps_minimap_minimap", "_tr",
-    "lanmp_core",
+    "lanmp_core", "spawn", "quatFromDir",
   },
 }
 files["mod/scripts"] = {read_globals = {"setExtensionUnloadMode"}}

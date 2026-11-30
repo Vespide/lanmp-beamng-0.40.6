@@ -48,7 +48,7 @@ end
 local used = {}
 local core, traffic = read('mod/lua/ge/extensions/lanmp/core.lua'), read('mod/lua/ge/extensions/lanmp/agentTraffic.lua')
 for _, pat in ipairs({"%f[%w_]T%('([%w%.]+)'", "%f[%w_]tr%('([%w%.]+)'", "notify%('([%w%.]+)'",
-    "startReconnect%(p, '([%w%.]+)'", "dropPeer%(key, '([%w%.]+)'", "EN%('([%w%.]+)'"}) do
+    "startReconnect%(p, '([%w%.]+)'", "dropPeer%(key, '([%w%.]+)'", "EN%('([%w%.]+)'", "return nil, '(tp%.%w+)'"}) do
   for k in core:gmatch(pat) do used[k] = true end
 end
 for _, pat in ipairs({'%f[%w_]T%("(%w+)"', '{"(%w+)", "', 'warnKey="(%w+)"'}) do

@@ -273,4 +273,80 @@ assert(spawned and spawned.config == nil, 'dangerous config spawned')
 recv('HELLO', 'industrial', '<b>x</b>')
 assert(not core.status():find('<', 1, true), 'markup kept in the nickname')
 
+-- player list and teleport button (Shift+L window)
+core.stop()
+local tp, buttons, texts, pressed = {}, {}, {}, nil
+local disabled = 0
+env.spawn = {safeTeleport = function(...) tp[#tp + 1] = {...} end}
+env.quatFromDir = function(d) return d end
+nop.BeginTable = function() return true end
+nop.Begin = function() return true end
+nop.BoolPtr = function(v) return {[0] = v} end
+nop.ArrayChar = function(n, s) return require('ffi').new('char[?]', n, s or '') end
+nop.BeginDisabled = function(d) disabled = disabled * 2 + (d and 1 or 0) end
+nop.EndDisabled = function() disabled = math.floor(disabled / 2) end
+nop.TextUnformatted = function(s) texts[#texts + 1] = s end
+nop.Button = function(s)
+  buttons[s] = disabled == 0
+  return s == pressed and disabled == 0
+end
+-- viewport of the HUD: not tested here
+nop.GetMainViewport = function() return {Pos = {x = 0, y = 0}, Size = {x = 1, y = 1}} end
+nop.ImVec2 = function(x, y) return {x = x, y = y} end
+env.jsonReadFile = function() return {} end
+env.rawset = function() end
+core.onExtensionLoaded()
+local function draw(press)
+  pressed, buttons, texts = press, {}, {}
+  pcall(core.onUpdate) -- the window is drawn first; the fake game cannot do the rest
+end
+core.host()
+core.toggleConnectUi()
+clock = clock + 10
+recv('HELLO', 'industrial', 'Buddy')
+local J2 = 'Teleport###lanmpTp2'
+draw()
+assert(buttons[J2] == false, 'button enabled without a position')
+assert(buttons['Teleport###lanmpTp1'] == nil, 'teleport button on myself')
+recv('STATE', 0, 'etki', 101, 2, 3, 0, 0, 0, 1, 1, 0, 0, 1, 0, 0, 0, 0, 1, 0, clock % 100000, 0)
+recv('PING', '1', 'industrial')
+-- the roster is refreshed every second
+clock = clock + 1.1
+draw()
+draw()
+assert(buttons[J2] == true, 'button not enabled: ' .. table.concat(texts, ' / '))
+assert(table.concat(texts, '/'):find('j2  Buddy', 1, true) and table.concat(texts, '/'):find('100 m', 1, true), table.concat(texts, '/'))
+draw(J2)
+assert(#tp == 1 and tp[1][1] == myCar and tp[1][2].x == 94 and tp[1][6] == false and tp[1][8] == false, 'wrong teleport')
+draw(J2)
+assert(#tp == 1, 'double click teleported twice')
+clock = clock + 1.1
+assert(core.teleportTo(1) == false and core.teleportTo(3) == false and core.teleportTo('x') == false and #tp == 1, 'invalid target accepted')
+clock = clock + 2
+assert(core.teleportTo(2) == false, 'stale position accepted')
+-- j2 changes map, then comes back to an unknown one (hostile text cleaned)
+state(101)
+recv('PING', '1', 'utah')
+clock = clock + 1.1
+draw()
+draw()
+assert(buttons[J2] == false and table.concat(texts, '/'):find('other map', 1, true), 'other map accepted')
+assert(core.teleportTo(2) == false and #tp == 1, 'teleported to another map')
+-- client side: maps of PLAYERS; a host older than 1.0.4 does not send them
+core.stop()
+core.join('25.0.0.1')
+fromHost('WELCOME', 2, 'industrial')
+local function hostState() fromHost('STATE', 1, 'etki', 101, 2, 3, 0, 0, 0, 1, 1, 0, 0, 0, 0, 1, 0, 1, 0, 0, clock % 100000, 0) end
+clock = clock + 5
+hostState()
+fromHost('PLAYERS', '1:0:Host;2:20:Me')
+assert(core.teleportTo(1) == false, 'unknown map accepted')
+fromHost('PLAYERS', '1:0:Host;2:20:Me', '1=industrial;2=industrial;9=x;bad')
+assert(core.teleportTo(1) == true and #tp == 2, 'client not teleported')
+-- host car on its nose: direction flattened, finite position
+assert(tp[2][2].x == 101 and tp[2][2].y == -5, 'wrong place behind a car on its nose')
+core.stop()
+clock = clock + 5
+assert(core.teleportTo(1) == false, 'teleported while offline')
+
 print('test_minimap: OK')

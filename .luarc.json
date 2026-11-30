@@ -13,6 +13,6 @@
     "be", "Engine", "FS", "obj", "v", "input", "electrics", "controller", "thrusters", "guihooks", "recovery",
     "ui_imgui", "overlapsOBB_OBB", "core_vehicles", "core_vehicleBridge", "core_camera", "gameplay_traffic", "gameplay_parking",
     "lanmp_core", "lanmp_remote", "lanmp_damage", "settings", "setExtensionUnloadMode",
-    "ui_apps_minimap_utils", "ui_apps_minimap_minimap", "_tr"
+    "ui_apps_minimap_utils", "ui_apps_minimap_minimap", "_tr", "spawn"
   ]
 }

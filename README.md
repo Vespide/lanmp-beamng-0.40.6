@@ -14,7 +14,7 @@ traffic. One player hosts from the game: no dedicated server, no account, no lau
 [Installation](#installation) · [Hosting](#hosting) · [Joining](#joining) · [FAQ](#faq) ·
 [Troubleshooting](#troubleshooting)
 
-- **Mod version:** 1.0.3 (off-game tests pass, feedback on in-game sessions is welcome in the issues)
+- **Mod version:** 1.0.4 in this repository, not released yet; latest release: 1.0.3 (off-game tests pass, feedback on in-game sessions is welcome in the issues)
 - **Game version:** BeamNG.drive **0.40.6** (build 312033). Other versions are untested: the mod relies on game
   internals that may change.
 - **License:** [bCDDL 1.1](LICENSE), see the [legal notices](NOTICE.md)
@@ -25,6 +25,8 @@ Not affiliated with BeamNG GmbH, BeamMP or Agent Traffic.
 
 - host/client connection, with a ping every second and automatic reconnection after `Ctrl+L` or a map loading;
 - player list (nickname, ping, speed) at the bottom center of the screen;
+- player list in the connection window (**Shift+L**) with a **Teleport** button per player: puts your car behind theirs,
+  without repairing it (disabled if they are on another map or have no car);
 - a message when a player joins or leaves, and a warning if the players are not on the same map;
 - other players' cars visible and smoothed, with collisions between players (`mp_collisions(false)` to disable them);
 - synchronized damage: each car sends its deformation and broken parts every 0.5 s when they change. The copy on the
@@ -169,6 +171,8 @@ mod/                                  content of the zip
 
 Technical details: [CHANGELOG.md](CHANGELOG.md).
 
+- **1.0.4** (not released yet, build it with `./build.sh`): player list in the Shift+L window, with a button to teleport to each player. Not tested in game yet.
+  Compatible on the network with 1.0.3, but the button needs 1.0.4 on both sides (and on the host).
 - **1.0.3**: collisions come back about 0.5 s after a repair or a spawn instead of 2 s,
   as soon as the cars do not overlap; fewer jumps of the other players' cars (ping spikes, double repairs, needless
   damage updates). Compatible on the network with 1.0.2.

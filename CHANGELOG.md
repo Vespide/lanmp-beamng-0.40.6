@@ -2,6 +2,16 @@
 
 Working notes: what the logs showed, what was changed and what to check next. User-facing summary: README, Changelog.
 
+## 1.0.4 (off-game tests only)
+
+### Player list and teleport (Shift+L window)
+- **Added:** list of the players (ping, speed, distance) with a Teleport button (`teleportTo`, `spawn.safeTeleport` without
+  reset: damage kept, no reset sent). Target: last received STATE, at most 3 s old, 7 m behind the car.
+- **Added:** current map of each player, as trailing fields of PING and PLAYERS (ignored by 1.0.3). Unknown or different
+  map = button disabled, otherwise the coordinates would be those of another map.
+- **Check:** `PLAYERTP` lines; free place found in traffic, tunnels, on bridges and slopes; copy seen by the others
+  (one `TELEPORT` line expected on their PC); collisions back afterwards; damage unchanged.
+
 ## 1.0.3 (no in-game test log at release time)
 
 Analysis: host and client logs of Nov 29, 16:03-16:30, both PCs on 1.0.2 (3683 shared lines, no config refused).
